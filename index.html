@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scout Foot</title>
+<style>
+body{margin:0;padding:20px;background:#0b0f1a;color:#eef;font-family:system-ui,sans-serif;max-width:700px;margin:auto}
+h1{color:#3df5a6}
+input,select,button{font-size:16px;padding:12px;border-radius:10px;border:1px solid #334;background:#151b2b;color:#eef}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1;min-width:160px}
+button{cursor:pointer}
+#go{background:#3df5a6;color:#000;border:0;font-weight:700}
+.joueur{display:block;width:100%;text-align:left;margin-top:8px}
+.carte{background:#151b2b;border-radius:14px;padding:14px;margin-top:14px}
+.grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.stat{background:#0b0f1a;border-radius:10px;padding:10px}
+.stat b{display:block;font-size:22px;color:#3df5a6}
+</style>
+</head>
+<body>
+<h1>Scout Foot</h1>
+<form id="f">
+  <input id="q" placeholder="Nom de famille (ex : Barry)" required minlength="3">
+  <select id="s" aria-label="Saison">
+    <option value="2026">2026-27</option>
+    <option value="2025">2025-26</option>
+    <option value="2024" selected>2024-25</option>
+    <option value="2023">2023-24</option>
+  </select>
+  <button id="go">Chercher</button>
+</form>
+<div id="out"></div>
+<script>
+const out = document.getElementById("out");
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+async function api(params) {
+  const r = await fetch("/api/foot?" + new URLSearchParams(params));
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+
+function message(t) { out.replaceChildren(el("p", t)); }
+
+document.getElementById("f").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  message("Recherche…");
+  try {
+    const liste = await api({ search: document.getElementById("q").value });
+    if (!liste.length) return message("Aucun joueur trouvé.");
+    out.replaceChildren(...liste.slice(0, 20).map(({ player: p }) => {
+      const nom = [p.firstname, p.lastname].filter(Boolean).join(" ") || p.name;
+      const b = el("button", `${nom} · ${p.nationality || "?"} · ${p.age || "?"} ans`, "joueur");
+      b.onclick = () => fiche(p.id, nom);
+      return b;
+    }));
+  } catch (e) { message(e.message); }
+});
+
+async function fiche(id, nom) {
+  message("Chargement de la fiche…");
+  try {
+    const season = document.getElementById("s").value;
+    const data = await api({ id, season });
+    if (!data.length) return message("Pas de stats pour cette saison.");
+    out.replaceChildren(el("h2", nom));
+    for (const s of data[0].statistics) {
+      const carte = el("div", undefined, "carte");
+      carte.append(el("h3", `${s.team?.name || "?"} · ${s.league?.name || "?"}`));
+      const grille = el("div", undefined, "grille");
+      const stats = [
+        ["Matchs", s.games?.appearences],
+        ["Minutes", s.games?.minutes],
+        ["Note", s.games?.rating && Number(s.games.rating).toFixed(2)],
+        ["Buts", s.goals?.total],
+        ["Passes décisives", s.goals?.assists],
+        ["Tirs", s.shots?.total],
+        ["Tirs cadrés", s.shots?.on],
+        ["Passes clés", s.passes?.key],
+        ["Dribbles réussis", s.dribbles?.success],
+        ["Duels gagnés", s.duels?.won],
+        ["Tacles", s.tackles?.total],
+        ["Cartons jaunes", s.cards?.yellow]
+      ];
+      for (const [label, v] of stats) {
+        const box = el("div", label, "stat");
+        box.prepend(el("b", v ?? "n. d."));
+        grille.append(box);
+      }
+      carte.append(grille);
+      out.append(carte);
+    }
+  } catch (e) { message(e.message); }
+}
+</script>
+</body>
+</html>
